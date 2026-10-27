@@ -24,6 +24,47 @@ the output easy to review, diff and check in.
 Live in-game editing (a Bevy plugin with a remote protocol) is a roadmap item, not part of this
 editor.
 
+## v2 live editor (M0 spike)
+
+The `v2-live-editor` branch moves editing into the game as a **Bevy 0.20 plugin** with native Bevy
+UI and official `bevy_ui_widgets` — no egui in the runtime crate. M0 ships the `EditorPlugin`, a
+fixed editor shell, live hierarchy, reflection inspector, translate gizmo, editor camera and
+deterministic screenshots at 1440×900 / 1000×640.
+
+```bash
+cargo run -p bevy_forge_runtime --example editor_spike
+```
+
+See [docs/m0-spike.md](docs/m0-spike.md) for controls, architecture and M0 limits. The v1 standalone
+editor below remains the current released workflow.
+
+### M1 Core — real scene load/save + undo
+
+M1 loads a real `.forge.ron` scene through `bevy_forge_core`, saves edits with Ctrl+S, adds
+Transform undo/redo (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) and the F focus, Delete and Ctrl+D duplicate
+hotkeys.
+
+```bash
+FORGE_PROJECT=examples/demo-project \
+FORGE_SCENE=scenes/garden.forge.ron \
+cargo run -p bevy_forge_runtime --example editor_live
+```
+
+See [docs/m1-core.md](docs/m1-core.md) for the garden demo, hotkeys and M1 limits.
+
+### M2 Live — play mode, assets, export, hot reload
+
+M2 adds Play/Pause/Stop with transform snapshot/restore, a project asset browser, BSN/Rust export
+and a `.forge.ron` transform watcher.
+
+```bash
+FORGE_PROJECT=examples/demo-project \
+FORGE_SCENE=scenes/garden.forge.ron \
+cargo run -p bevy_forge_runtime --example editor_live
+```
+
+See [docs/m2-live.md](docs/m2-live.md) for controls and M2 limits.
+
 ## Two viewports
 
 | 2D scene editing | 3D wireframe preview |
