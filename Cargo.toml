@@ -3,6 +3,7 @@ members = [
     "crates/bevy_forge_core",
     "crates/bevy_forge_editor",
     "crates/bevy_forge_cli",
+    "crates/bevy_forge_runtime",
 ]
 exclude = ["compat/bsn-smoke"]
 resolver = "2"
