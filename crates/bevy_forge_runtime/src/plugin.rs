@@ -3,9 +3,10 @@
 use bevy::prelude::*;
 
 use crate::{
-    gizmo::GizmoPlugin, hierarchy::HierarchyPlugin, history::HistoryPlugin,
-    inspector::InspectorPlugin, scene::ScenePlugin, screenshot::ScreenshotPlugin,
-    shortcuts::ShortcutsPlugin, ui::shell::EditorUiPlugin,
+    assets::AssetBrowserPlugin, export::ExportPlugin, gizmo::GizmoPlugin,
+    hierarchy::HierarchyPlugin, history::HistoryPlugin, inspector::InspectorPlugin,
+    play::PlayPlugin, scene::ScenePlugin, screenshot::ScreenshotPlugin, shortcuts::ShortcutsPlugin,
+    ui::shell::EditorUiPlugin, watcher::WatcherPlugin,
 };
 
 /// Installs the Bevy Forge live editor on top of `DefaultPlugins`.
@@ -24,6 +25,10 @@ impl Plugin for EditorPlugin {
                 ScenePlugin,
                 ShortcutsPlugin,
                 HistoryPlugin,
+                PlayPlugin,
+                AssetBrowserPlugin,
+                ExportPlugin,
+                WatcherPlugin,
                 HierarchyPlugin,
                 InspectorPlugin,
                 GizmoPlugin,

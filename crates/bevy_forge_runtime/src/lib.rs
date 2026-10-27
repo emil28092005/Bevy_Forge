@@ -14,20 +14,27 @@
 //!     .run();
 //! ```
 
+pub mod assets;
+pub mod export;
 pub mod gizmo;
 pub mod hierarchy;
 pub mod history;
 pub mod inspector;
+pub mod play;
 pub mod plugin;
 pub mod scene;
 pub mod screenshot;
 pub mod shortcuts;
 pub mod ui;
+pub mod watcher;
 
+pub use assets::AssetBrowserPlugin;
+pub use export::ExportPlugin;
 pub use gizmo::GizmoPlugin;
 pub use hierarchy::HierarchyPlugin;
 pub use history::HistoryPlugin;
 pub use inspector::InspectorPlugin;
+pub use play::PlayPlugin;
 pub use plugin::{editor_active, EditorPlugin, EditorState, InspectorSource, Selection};
 pub use scene::{SceneConfig, SceneDocument, ScenePlugin};
 pub use screenshot::ScreenshotPlugin;
@@ -35,3 +42,4 @@ pub use shortcuts::ShortcutsPlugin;
 pub use ui::{
     EditorLayout, EditorRoot, HierarchyPanel, InspectorPanel, StatusBar, Toolbar, UiTheme,
 };
+pub use watcher::WatcherPlugin;

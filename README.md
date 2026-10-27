@@ -52,6 +52,19 @@ cargo run -p bevy_forge_runtime --example editor_live
 
 See [docs/m1-core.md](docs/m1-core.md) for the garden demo, hotkeys and M1 limits.
 
+### M2 Live — play mode, assets, export, hot reload
+
+M2 adds Play/Pause/Stop with transform snapshot/restore, a project asset browser, BSN/Rust export
+and a `.forge.ron` transform watcher.
+
+```bash
+FORGE_PROJECT=examples/demo-project \
+FORGE_SCENE=scenes/garden.forge.ron \
+cargo run -p bevy_forge_runtime --example editor_live
+```
+
+See [docs/m2-live.md](docs/m2-live.md) for controls and M2 limits.
+
 ## Two viewports
 
 | 2D scene editing | 3D wireframe preview |
