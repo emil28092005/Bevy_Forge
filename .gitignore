@@ -1,0 +1,30 @@
+# Swarm coordination artifacts (local, not part of the product)
+.swarm/
+
+# Rust build output
+/target
+/compat/bsn-smoke/target
+
+# Bevy Forge local state: autosave files and default export folder
+.forge/
+/export/
+
+# Atomic scene-save temporaries (.<name>.tmp-<pid>)
+*.tmp-*
+
+# OS metadata
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Editor / IDE junk
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.rs.bk

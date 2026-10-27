@@ -1,0 +1,29 @@
+[package]
+name = "bsn-smoke"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Compiles Bevy Forge's generated BSN against real Bevy 0.20.0 (excluded verification crate)"
+
+# Standalone crate: it is excluded from the Bevy Forge workspace so that the
+# editor/core/CLI crates never depend on Bevy. Do not add this to the root
+# workspace.
+[workspace]
+
+[dependencies]
+# Keep this feature set in sync with `.swarm/recon/R02.md`: it is the minimal
+# set that provides scenes, sprites, text, 3D primitives/materials, cameras and
+# lights for the code-generation smoke test.
+bevy = { version = "0.20", default-features = false, features = [
+    "std",
+    "bevy_scene",
+    "bevy_sprite",
+    "bevy_asset",
+    "bevy_color",
+    "bevy_text",
+    "bevy_pbr",
+    "bevy_mesh",
+    "bevy_camera",
+    "bevy_light",
+    "bevy_image",
+] }

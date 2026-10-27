@@ -1,0 +1,12 @@
+[package]
+name = "forge-demo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bevy = "0.20"
+
+# Standalone project on purpose: Bevy Forge opens this directory as a Bevy project,
+# and the repository's editor workspace must not build Bevy.
+[workspace]

@@ -1,0 +1,2 @@
+# Local Bevy build cache (several GB on the first check).
+/target/
