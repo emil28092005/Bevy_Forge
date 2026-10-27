@@ -1,7 +1,7 @@
 //! # Bevy Forge Core
 //!
 //! Scene model, project handling, validation and code generation for
-//! [Bevy Forge](https://github.com/bevy-forge/bevy-forge), a visual scene editor
+//! [Bevy Forge](https://git.shanaty.ru/Emil_Shanaty/Bevy_Forge), a visual scene editor
 //! for the Bevy game engine (Bevy 0.20 BSN).
 //!
 //! Scene files use the `.forge.ron` extension and are human-readable RON. They are

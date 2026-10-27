@@ -13,7 +13,7 @@ edition = "2021"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 authors = ["Bevy Forge contributors"]
-repository = "https://github.com/bevy-forge/bevy-forge"
+repository = "https://git.shanaty.ru/Emil_Shanaty/Bevy_Forge"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -247,7 +247,7 @@ fn readme(package_name: &str, template: ProjectTemplate) -> String {
     format!(
         "# {package_name}\n\
          \n\
-         A Bevy 0.20 project scaffolded with [Bevy Forge](https://github.com/bevy-forge/bevy-forge).\n\
+         A Bevy 0.20 project scaffolded with [Bevy Forge](https://git.shanaty.ru/Emil_Shanaty/Bevy_Forge).\n\
          \n\
          ## Run\n\
          \n\
