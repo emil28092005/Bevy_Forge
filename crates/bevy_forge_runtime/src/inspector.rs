@@ -11,11 +11,13 @@ use bevy::{
     reflect::{enums::VariantType, PartialReflect, ReflectMut, ReflectRef},
     text::FontSize,
     ui_widgets::{
-        Slider, SliderRange, SliderStep, SliderThumb, SliderValue, TrackClick, ValueChange,
+        Slider, SliderDragState, SliderRange, SliderStep, SliderThumb, SliderValue, TrackClick,
+        ValueChange,
     },
 };
 
 use crate::{
+    history::{History, TransformEdit},
     plugin::{editor_active, Selection},
     ui::{InspectorPanel, UiTheme},
 };
@@ -228,20 +230,84 @@ fn rebuild_inspector(
     });
 }
 
-/// Applies a slider edit to the selected entity's `Transform` through reflection.
+/// Pending pre-edit `Transform` for one inspector slider.
+///
+/// The first event of a drag has `is_final == false`; the last one has
+/// `is_final == true`. A click/snap may deliver a single `is_final == true`
+/// event, in which case the current transform is captured before applying it.
+///
+/// Bevy UI's `TrackClick::Snap` currently reports a plain track click only as a
+/// non-final event, so [`on_slider_pointer_release`] finalizes that case when
+/// the pointer is released without a drag. A real drag ends with a final
+/// `ValueChange` from the widget's `PointerDragEnd` handler instead.
+///
+/// The pending state is a component on the slider entity, so selection changes
+/// that rebuild the panel also discard any half-finished interaction.
+#[derive(Component, Default)]
+struct InspectorPendingEdit {
+    before: Option<Transform>,
+}
+
+impl InspectorPendingEdit {
+    /// Returns the transform to record as `before`, remembering it for the rest
+    /// of the interaction.
+    fn capture_before(&mut self, current: Transform) -> Transform {
+        *self.before.get_or_insert(current)
+    }
+
+    /// Finishes the interaction after the value was applied: returns one edit
+    /// only on the final event and only when the transform actually changed.
+    fn finish(
+        &mut self,
+        entity: Entity,
+        before: Transform,
+        after: Transform,
+        is_final: bool,
+    ) -> Option<TransformEdit> {
+        if !is_final {
+            return None;
+        }
+        self.before = None;
+        (before != after).then_some(TransformEdit {
+            entity,
+            before,
+            after,
+        })
+    }
+
+    /// Finalizes a click that the widget reported without a final event.
+    ///
+    /// Returns one edit when a pending interaction exists and the target
+    /// transform changed since it started.
+    fn finish_click(&mut self, entity: Entity, current: Transform) -> Option<TransformEdit> {
+        let before = self.before.take()?;
+        (before != current).then_some(TransformEdit {
+            entity,
+            before,
+            after: current,
+        })
+    }
+}
+
+/// Applies a slider edit to the selected entity's `Transform` through reflection
+/// and records the completed interaction in the transform [`History`].
 fn on_slider_value_change(
     change: On<ValueChange<f32>>,
-    sliders: Query<&InspectorSlider>,
+    mut sliders: Query<(&InspectorSlider, &mut InspectorPendingEdit)>,
     mut transforms: Query<&mut Transform>,
+    mut history: ResMut<History>,
     mut commands: Commands,
 ) {
-    let Ok(slider) = sliders.get(change.source) else {
+    let Ok((slider, mut pending)) = sliders.get_mut(change.source) else {
         return;
     };
     let Ok(mut transform) = transforms.get_mut(slider.entity) else {
         return;
     };
 
+    // Capture before applying the value: for a drag this happens on the first
+    // non-final event, for a click/snap on the single final event.
+    let before = pending.capture_before(*transform);
     let path = ["translation", slider.axis.name()];
     if apply_f32_path(transform.as_reflect_mut(), &path, change.value) {
         // Keep the widget's own state in step with the edit; the gizmo-facing
@@ -249,6 +315,43 @@ fn on_slider_value_change(
         commands
             .entity(change.source)
             .insert(SliderValue(change.value));
+    }
+    let after = *transform;
+
+    if let Some(edit) = pending.finish(slider.entity, before, after, change.is_final) {
+        history.push(edit);
+    }
+}
+
+/// Finalizes a click that produced no final `ValueChange` event.
+///
+/// While a slider drag is running the widget emits its own final event from the
+/// drag-end handler, so this observer must not record a second edit; it only
+/// handles releases where no drag is in progress.
+fn on_slider_pointer_release(
+    release: On<PointerRelease>,
+    mut sliders: Query<(
+        &InspectorSlider,
+        &mut InspectorPendingEdit,
+        Option<&SliderDragState>,
+    )>,
+    transforms: Query<&Transform>,
+    mut history: ResMut<History>,
+) {
+    if release.button != PointerButton::Primary {
+        return;
+    }
+    let Ok((slider, mut pending, drag)) = sliders.get_mut(release.entity) else {
+        return;
+    };
+    if drag.is_some_and(|drag| drag.dragging) {
+        return;
+    }
+    let Ok(transform) = transforms.get(slider.entity) else {
+        return;
+    };
+    if let Some(edit) = pending.finish_click(slider.entity, *transform) {
+        history.push(edit);
     }
 }
 
@@ -394,8 +497,10 @@ fn spawn_slider_row(
                 SliderRange::new(SLIDER_MIN, SLIDER_MAX),
                 SliderStep(SLIDER_STEP),
                 InspectorSlider { entity, axis },
+                InspectorPendingEdit::default(),
             ))
             .observe(on_slider_value_change)
+            .observe(on_slider_pointer_release)
             .with_children(|slider| {
                 // Background rail.
                 slider.spawn((
@@ -780,5 +885,121 @@ mod tests {
         ));
         assert!(!apply_f32_path(&mut transform, &["nonexistent"], 1.0));
         assert_eq!(transform, Transform::default());
+    }
+
+    #[test]
+    fn slider_tracker_records_one_edit_for_a_whole_drag() {
+        let entity = Entity::PLACEHOLDER;
+        let mut tracker = InspectorPendingEdit::default();
+        let start = Transform::from_xyz(0.0, 0.0, 0.0);
+        let middle = Transform::from_xyz(1.0, 0.0, 0.0);
+        let end = Transform::from_xyz(2.0, 0.0, 0.0);
+
+        // First non-final event captures the pre-drag transform.
+        let before = tracker.capture_before(start);
+        assert!(tracker.finish(entity, before, middle, false).is_none());
+
+        // Later non-final events reuse the original `before`.
+        let before = tracker.capture_before(middle);
+        assert_eq!(before, start);
+        assert!(tracker.finish(entity, before, end, false).is_none());
+
+        // The final event records exactly one edit and resets the tracker.
+        let before = tracker.capture_before(end);
+        assert_eq!(before, start);
+        let recorded = tracker
+            .finish(entity, before, end, true)
+            .expect("a changed drag should record one edit");
+        assert_eq!(recorded.entity, entity);
+        assert_eq!(recorded.before, start);
+        assert_eq!(recorded.after, end);
+        assert!(tracker.before.is_none());
+    }
+
+    #[test]
+    fn slider_tracker_records_a_single_final_click_edit() {
+        let entity = Entity::PLACEHOLDER;
+        let mut tracker = InspectorPendingEdit::default();
+        let before = Transform::from_xyz(0.0, 0.0, 0.0);
+        let after = Transform::from_xyz(3.5, 0.0, 0.0);
+
+        let captured = tracker.capture_before(before);
+        let recorded = tracker
+            .finish(entity, captured, after, true)
+            .expect("a snap/click with is_final=true should record one edit");
+
+        assert_eq!(recorded.before, before);
+        assert_eq!(recorded.after, after);
+        assert!(tracker.before.is_none());
+    }
+
+    #[test]
+    fn slider_tracker_does_not_record_no_op_edits() {
+        let entity = Entity::PLACEHOLDER;
+        let mut tracker = InspectorPendingEdit::default();
+        let unchanged = Transform::from_xyz(1.0, 2.0, 3.0);
+
+        let captured = tracker.capture_before(unchanged);
+        assert!(tracker.finish(entity, captured, unchanged, true).is_none());
+        assert!(tracker.before.is_none());
+    }
+
+    #[test]
+    fn slider_tracker_pushes_only_one_entry_into_history() {
+        let entity = Entity::PLACEHOLDER;
+        let mut tracker = InspectorPendingEdit::default();
+        let mut history = History::default();
+        let start = Transform::from_xyz(0.0, 0.0, 0.0);
+        let middle = Transform::from_xyz(1.0, 0.0, 0.0);
+        let end = Transform::from_xyz(2.0, 0.0, 0.0);
+
+        for (current, after, is_final) in [
+            (start, middle, false),
+            (middle, end, false),
+            (end, end, true),
+        ] {
+            let before = tracker.capture_before(current);
+            if let Some(edit) = tracker.finish(entity, before, after, is_final) {
+                history.push(edit);
+            }
+        }
+
+        assert_eq!(history.undo().expect("one recorded edit").after, end);
+        assert!(history.undo().is_none());
+    }
+
+    #[test]
+    fn pending_click_is_finalized_on_pointer_release() {
+        let entity = Entity::PLACEHOLDER;
+        let mut pending = InspectorPendingEdit::default();
+        let before = Transform::from_xyz(0.0, 0.0, 0.0);
+        let after = Transform::from_xyz(1.25, 0.0, 0.0);
+
+        // A `TrackClick::Snap` click arrives as a non-final event and updates
+        // the transform; no final event follows, so the release finalizes it.
+        let captured = pending.capture_before(before);
+        assert!(pending.finish(entity, captured, after, false).is_none());
+
+        let recorded = pending
+            .finish_click(entity, after)
+            .expect("click release should record the pending edit");
+        assert_eq!(recorded.before, before);
+        assert_eq!(recorded.after, after);
+        assert!(pending.finish_click(entity, after).is_none());
+
+        // A no-op click records nothing.
+        let captured = pending.capture_before(after);
+        assert!(pending.finish(entity, captured, after, false).is_none());
+        assert!(pending.finish_click(entity, after).is_none());
+    }
+
+    #[test]
+    fn click_release_without_a_pending_edit_is_a_no_op() {
+        let entity = Entity::PLACEHOLDER;
+        let mut pending = InspectorPendingEdit::default();
+
+        assert!(pending
+            .finish_click(entity, Transform::from_xyz(1.0, 0.0, 0.0))
+            .is_none());
     }
 }

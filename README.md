@@ -38,6 +38,20 @@ cargo run -p bevy_forge_runtime --example editor_spike
 See [docs/m0-spike.md](docs/m0-spike.md) for controls, architecture and M0 limits. The v1 standalone
 editor below remains the current released workflow.
 
+### M1 Core — real scene load/save + undo
+
+M1 loads a real `.forge.ron` scene through `bevy_forge_core`, saves edits with Ctrl+S, adds
+Transform undo/redo (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) and the F focus, Delete and Ctrl+D duplicate
+hotkeys.
+
+```bash
+FORGE_PROJECT=examples/demo-project \
+FORGE_SCENE=scenes/garden.forge.ron \
+cargo run -p bevy_forge_runtime --example editor_live
+```
+
+See [docs/m1-core.md](docs/m1-core.md) for the garden demo, hotkeys and M1 limits.
+
 ## Two viewports
 
 | 2D scene editing | 3D wireframe preview |

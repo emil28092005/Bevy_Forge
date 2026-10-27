@@ -20,7 +20,8 @@ use bevy::{
 };
 
 use crate::{
-    plugin::{editor_active, Selection},
+    history::{History, TransformEdit},
+    plugin::{editor_active, EditorState, Selection},
     ui::EditorLayout,
 };
 
@@ -104,6 +105,9 @@ pub struct GizmoDrag {
     pub axis: Option<GizmoAxis>,
     /// `Transform.translation` of the entity when the drag began (parent-local).
     pub start_translation: Vec3,
+    /// Full `Transform` of the entity when the drag began, used to record one
+    /// undo entry on release. `None` outside a drag.
+    pub start_transform: Option<Transform>,
     /// First ray/plane hit in world space.
     pub start_world_hit: Vec3,
     /// World-space gizmo origin when the drag began.
@@ -395,6 +399,7 @@ fn begin_gizmo_drag(
         entity: Some(entity),
         axis: Some(axis),
         start_translation: target_transform.translation,
+        start_transform: Some(*target_transform),
         start_world_hit,
         origin,
         axis_world,
@@ -417,7 +422,12 @@ fn update_gizmo_drag(
         return;
     }
     if !mouse.pressed(MouseButton::Left) {
-        drag.clear();
+        // The release itself is handled by `end_gizmo_drag`, which records the
+        // single edit for the whole drag. A press state lost without a release
+        // event (for example a lost window focus) just cancels the stale drag.
+        if !mouse.just_released(MouseButton::Left) {
+            drag.clear();
+        }
         return;
     }
     let (Some(entity), Some(_axis)) = (drag.entity, drag.axis) else {
@@ -461,11 +471,47 @@ fn update_gizmo_drag(
     transform.translation = translation;
 }
 
-/// Ends the drag on left release. Runs even when the editor is disabled.
-fn end_gizmo_drag(mouse: Res<ButtonInput<MouseButton>>, mut drag: ResMut<GizmoDrag>) {
-    if drag.active && mouse.just_released(MouseButton::Left) {
-        drag.clear();
+/// Builds the single history edit for a finished gizmo drag.
+///
+/// The translate gizmo only edits `translation`, so a press/release without
+/// movement records nothing; a changed drag records one `before`/`after` edit.
+fn finished_drag_edit(
+    entity: Entity,
+    before: Transform,
+    after: Transform,
+) -> Option<TransformEdit> {
+    (before.translation != after.translation).then_some(TransformEdit {
+        entity,
+        before,
+        after,
+    })
+}
+
+/// Ends the drag on left release and records one transform edit if the entity
+/// actually moved. Runs even when the editor is disabled (the drag is always
+/// cleaned up, but history is only recorded while the editor is enabled).
+fn end_gizmo_drag(
+    mouse: Res<ButtonInput<MouseButton>>,
+    state: Res<EditorState>,
+    mut history: ResMut<History>,
+    transforms: Query<&Transform>,
+    mut drag: ResMut<GizmoDrag>,
+) {
+    if !drag.active || !mouse.just_released(MouseButton::Left) {
+        return;
     }
+
+    if state.enabled {
+        if let (Some(entity), Some(before)) = (drag.entity, drag.start_transform) {
+            if let Ok(after) = transforms.get(entity) {
+                if let Some(edit) = finished_drag_edit(entity, before, *after) {
+                    history.push(edit);
+                }
+            }
+        }
+    }
+
+    drag.clear();
 }
 
 /// Reads the parent's global rotation for a selected entity, or identity.
@@ -723,5 +769,31 @@ mod tests {
 
         assert_vec3_approx(rebuilt.translation, transform.translation);
         assert_vec3_approx(*rebuilt.forward(), *transform.forward());
+    }
+
+    #[test]
+    fn drag_state_starts_without_a_start_transform() {
+        let drag = GizmoDrag::default();
+        assert!(!drag.active);
+        assert!(drag.start_transform.is_none());
+    }
+
+    #[test]
+    fn finished_drag_edit_only_records_translation_changes() {
+        let entity = Entity::PLACEHOLDER;
+        let before = Transform::from_xyz(1.0, 2.0, 3.0);
+
+        assert!(
+            finished_drag_edit(entity, before, before).is_none(),
+            "a press without movement must not record an edit"
+        );
+
+        let mut moved = before;
+        moved.translation.x += 0.5;
+        let recorded = finished_drag_edit(entity, before, moved)
+            .expect("a drag that changed translation records one edit");
+        assert_eq!(recorded.entity, entity);
+        assert_eq!(recorded.before, before);
+        assert_eq!(recorded.after, moved);
     }
 }

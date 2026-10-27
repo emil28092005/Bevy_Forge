@@ -7,9 +7,10 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish = false
-description = "Live in-game scene editor plugin for Bevy 0.20 (M0 spike)"
+description = "Live in-game scene editor plugin for Bevy 0.20 (M0/M1)"
 
 [dependencies]
+bevy_forge_core = { path = "../bevy_forge_core" }
 # Frozen M0 feature set. Do not add `tonemapping_luts` (ktx2/zstd) — cameras use
 # `Tonemapping::AcesFitted` instead of the LUT-based default.
 bevy = { version = "0.20", default-features = false, features = [
